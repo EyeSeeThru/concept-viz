@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Concept Graph Visualization</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.9.0/p5.min.js"></script>
+  <style>
+    body { margin: 0; padding: 20px; background: #1a1a1a; color: #e0e0e0; font-family: sans-serif; }
+    #canvas { display: flex; justify-content: center; }
+    .controls { display: flex; gap: 20px; justify-content: center; margin-bottom: 20px; }
+    .control-group { display: flex; flex-direction: column; gap: 5px; }
+    label { font-size: 12px; color: #888; text-transform: uppercase; }
+    button { background: #c41e3a; color: white; border: none; padding: 8px 20px; border-radius: 4px; cursor: pointer; }
+    button:hover { background: #a01830; }
+    .info { text-align: center; font-size: 14px; color: #666; margin-top: 10px; }
+  </style>
+</head>
+<body>
+  <div class="controls">
+    <div class="control-group"><label>Repulsion</label><input type="range" id="repulsion" min="1" max="50" value="20"></div>
+    <div class="control-group"><label>Link Length</label><input type="range" id="length" min="50" max="300" value="120"></div>
+    <button onclick="resetGraph()">Reset</button>
+  </div>
+  <div id="canvas"></div>
+  <div class="info">Drag nodes • Scroll zoom • Click highlight</div>
+
+  <script>
+    // Replace this data with your own nodes and links
+    const nodesData = [
+      { id: 'n1', label: 'Topic A', group: 'tool' },
+      { id: 'n2', label: 'Topic B', group: 'creative' },
+      { id: 'n3', label: 'Topic C', group: 'infra' },
+      { id: 'n4', label: 'Topic D', group: 'system' },
+      { id: 'n5', label: 'Topic E', group: 'tool' },
+      { id: 'n6', label: 'Topic F', group: 'creative' }
+    ];
+    
+    const linksData = [
+      { source: 'n1', target: 'n2' },
+      { source: 'n2', target: 'n3' },
+      { source: 'n3', target: 'n4' },
+      { source: 'n1', target: 'n5' },
+      { source: 'n5', target: 'n6' }
+    ];
+
+    const colors = { tool: '#4a90d9', creative: '#c41e3a', infra: '#2ecc71', system: '#f39c12' };
+    let nodes = [], links = [], selected = null, dragged = null;
+
+    class Node {
+      constructor(d) {
+        this.id = d.id; this.label = d.label; this.group = d.group;
+        this.x = width/2 + (Math.random()-0.5)*200;
+        this.y = height/2 + (Math.random()-0.5)*200;
+        this.vx = 0; this.vy = 0; this.radius = 20;
+      }
+      draw() {
+        push();
+        translate(this.x, this.y);
+        if (selected === this) { noStroke(); fill(colors[this.group]+'40'); ellipse(0,0,this.radius*3); }
+        noStroke(); fill(colors[this.group]||'#888'); ellipse(0,0,this.radius*2);
+        fill(255); textAlign(CENTER); textSize(11); text(this.label, 0, this.radius+15);
+        pop();
+      }
+      contains(px,py) { return dist(px,py,this.x,this.y) < this.radius; }
+    }
+
+    function setup() {
+      const cnv = createCanvas(800, 600);
+      cnv.parent('canvas');
+      nodesData.forEach(d => nodes.push(new Node(d)));
+      linksData.forEach(l => {
+        const s = nodes.find(n => n.id === l.source);
+        const t = nodes.find(n => n.id === l.target);
+        if (s && t) links.push({source:s, target:t});
+      });
+    }
+
+    function draw() {
+      background(26);
+      const rep = parseInt(document.getElementById('repulsion').value);
+      const len = parseInt(document.getElementById('length').value);
+      
+      for (let i=0; i<nodes.length; i++) for (let j=i+1; j<nodes.length; j++) {
+        const a=nodes[i], b=nodes[j], dx=b.x-a.x, dy=b.y-a.y, d=max(dist(0,0,dx,dy),1);
+        const f=rep*100/(d*d); a.vx-=dx/d*f; a.vy-=dy/d*f; b.vx+=dx/d*f; b.vy+=dy/d*f;
+      }
+      
+      links.forEach(l => {
+        const dx=l.target.x-l.source.x, dy=l.target.y-l.source.y, d=max(dist(0,0,dx,dy),1);
+        const f=(d-len)*0.05;
+        l.source.vx+=dx/d*f; l.source.vy+=dy/d*f;
+        l.target.vx-=dx/d*f; l.target.vy-=dy/d*f;
+      });
+      
+      nodes.forEach(n => {
+        n.vx+=(width/2-n.x)*0.01; n.vy+=(height/2-n.y)*0.01;
+        n.vx*=0.9; n.vy*=0.9;
+        if (n !== dragged) { n.x+=n.vx; n.y+=n.vy; }
+        n.x=max(n.radius, min(width-n.radius, n.x));
+        n.y=max(n.radius, min(height-n.radius, n.y));
+      });
+      
+      links.forEach(l => {
+        const h = (selected===l.source||selected===l.target);
+        stroke(h?'#fff':'#444'); strokeWeight(h?2:1);
+        line(l.source.x,l.source.y,l.target.x,l.target.y);
+      });
+      nodes.forEach(n => n.draw());
+    }
+
+    function mousePressed() {
+      nodes.forEach(n => { if (n.contains(mouseX,mouseY)) { selected=selected===n?null:n; dragged=n; } });
+    }
+    function mouseDragged() { if (dragged) { dragged.x=mouseX; dragged.y=mouseY; } }
+    function mouseReleased() { dragged=null; }
+    function mouseWheel() { return false; }
+    function resetGraph() {
+      nodes.forEach(n => { n.x=width/2+(Math.random()-0.5)*200; n.y=height/2+(Math.random()-0.5)*200; n.vx=0; n.vy=0; });
+      selected=null;
+    }
+  </script>
+</body>
+</html>
